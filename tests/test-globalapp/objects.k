@@ -99,7 +99,8 @@ podinfo = lambda app: any, appHost: str, cacheHost: str, geoTagText: str -> any 
     }
 }
 
-# The Gslb finds podinfo's Ingress by the label alone that every GlobalApp gives it.
+# The Gslb finds the Ingress of its own podinfo: every GlobalApp gives its Ingress
+# the label gslb, and podinfo's chart adds the name of the release.
 gslb = lambda app: any, primary: str -> any {
     _composed(app, "gslb-resource", "failover-ingress-" + app.name, "", {}) | {
         apiVersion = "k8gb.absa.oss/v1beta1"
@@ -109,7 +110,10 @@ gslb = lambda app: any, primary: str -> any {
             resourceRef = {
                 apiVersion = "networking.k8s.io/v1"
                 kind = "Ingress"
-                matchLabels = {gslb = "failover-ingress"}
+                matchLabels = {
+                    gslb = "failover-ingress"
+                    "app.kubernetes.io/name" = "podinfo-" + app.name
+                }
             }
         })
     }

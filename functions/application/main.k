@@ -81,8 +81,11 @@ if _redisReady:
             resourceRef = {
                 apiVersion = "networking.k8s.io/v1"
                 kind = "Ingress"
+                # k8gb wants exactly one Ingress. Every GlobalApp's Ingress has the
+                # label gslb; the chart puts the name of its release into the other.
                 matchLabels = {
                     "gslb" = "failover-ingress"
+                    "app.kubernetes.io/name" = podinfo.metadata.name
                 }
             }
         }
