@@ -80,7 +80,13 @@ k8gbOperator = helmv1beta1.Release {
                     deployRbac = True
                     clusterGeoTag = oxr.spec.geoTag
                     extGslbClustersGeoTags = oxr.spec.externalClustersGeoTags
-                    dnsZones = oxr.spec.dnsZones
+                    # The chart reads the negative TTL from dnsZoneNegTTL, and
+                    # ignores a key it doesn't know.
+                    dnsZones = [{
+                        parentZone = z.parentZone
+                        loadBalancedZone = z.loadBalancedZone
+                        dnsZoneNegTTL = z.negTTL
+                    } for z in oxr.spec.dnsZones]
                     edgeDNSServers = oxr.spec.edgeDNSServers
                     log = {
                         format = "simple"

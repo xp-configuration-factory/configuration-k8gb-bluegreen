@@ -62,8 +62,9 @@ _release = lambda cluster: str, key: str, helmChart: {str:str}, chartValues: any
 }
 
 # parameters is the spec of the K8gbCluster with the defaults of the API.
-# dnsZones reaches the chart as it is. domainFilters are the zones external-dns
-# is to serve: the chart refuses any that differ from the parents in dnsZones.
+# The chart calls the negTTL of a zone dnsZoneNegTTL. domainFilters are the zones
+# external-dns is to serve: the chart refuses any that differ from the parents in
+# dnsZones.
 k8gb = lambda cluster: str, parameters: any, domainFilters: [str] -> any {
     _release(cluster, "k8gb", {
         name = "k8gb"
@@ -75,7 +76,11 @@ k8gb = lambda cluster: str, parameters: any, domainFilters: [str] -> any {
             deployRbac = True
             clusterGeoTag = parameters.geoTag
             extGslbClustersGeoTags = parameters.externalClustersGeoTags
-            dnsZones = parameters.dnsZones
+            dnsZones = [{
+                parentZone = z.parentZone
+                loadBalancedZone = z.loadBalancedZone
+                dnsZoneNegTTL = z.negTTL
+            } for z in parameters.dnsZones]
             edgeDNSServers = parameters.edgeDNSServers
             log = {format = "simple", level = parameters.logLevel}
             reconcileRequeueSeconds = 30
