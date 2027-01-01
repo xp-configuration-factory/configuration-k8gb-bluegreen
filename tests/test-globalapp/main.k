@@ -478,6 +478,25 @@ _policyCases = [
             gslb = _gslbNotFound("Create") | _automatic("Create")
         }
     }
+] + [
+    # The API accepts an empty list and keeps it. It means the same as ["*"].
+    {
+        test = "test-globalapp-${c.test}-empty-policies"
+        app = _shop
+        parameters = _shopParameters | {managementPolicies = [], autoApplyRecommendedPolicy = c.automatic}
+        want = _shopAzure(["*"])
+        wantReady = "False"
+        wantParameters = {managementPolicies = []}
+        wantStatus = {
+            infrastructure = _azureNotFound
+            application = _waitingForCache
+            gslb = _gslbNotFound("*") | c.wantGslb
+        }
+    } for c in [
+        {test = "manual", automatic = False, wantGslb = _manual("*")}
+        {test = "auto", automatic = True, wantGslb = _automatic("*")}
+    ]
+] + [
     # Applied is what the earlier status recommends, not managementPolicies and
     # not yet what the Gslb says now. podinfo shows the geo tag of the earlier
     # status, too.

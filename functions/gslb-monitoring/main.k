@@ -6,7 +6,8 @@ _dxr = {
 }
 
 # Initialize default values
-_recommendedPolicy = oxr.spec?.managementPolicies[0] or "*"
+_managementPolicies = oxr.spec?.managementPolicies or ["*"] # an empty list means ["*"], too
+_recommendedPolicy = _managementPolicies[0] or "*"
 _policyReason = "Initializing"
 _isActiveCluster = False
 
@@ -59,7 +60,7 @@ _dxr.status.gslb.policyReason = _policyReason
 
 # Add auto-apply status
 _autoApplyEnabled = oxr.spec?.autoApplyRecommendedPolicy or False
-_currentManualPolicy = oxr.spec?.managementPolicies[0] if oxr.spec?.managementPolicies else "*"
+_currentManualPolicy = _managementPolicies[0]
 _dxr.status.gslb.autoApplyEnabled = _autoApplyEnabled
 if _autoApplyEnabled:
     _dxr.status.gslb.appliedPolicy = _recommendedPolicy
