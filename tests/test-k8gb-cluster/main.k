@@ -62,8 +62,9 @@ _release = lambda cluster: str, key: str, helmChart: {str:str}, chartValues: any
 }
 
 # parameters is the spec of the K8gbCluster with the defaults of the API.
-# dnsZones reaches the chart as it is, and extdns has no domainFilters.
-k8gb = lambda cluster: str, parameters: any -> any {
+# dnsZones reaches the chart as it is. domainFilters are the zones external-dns
+# is to serve: the chart refuses any that differ from the parents in dnsZones.
+k8gb = lambda cluster: str, parameters: any, domainFilters: [str] -> any {
     _release(cluster, "k8gb", {
         name = "k8gb"
         repository = "https://www.k8gb.io"
@@ -83,6 +84,7 @@ k8gb = lambda cluster: str, parameters: any -> any {
         }
         extdns = {
             enabled = True
+            domainFilters = domainFilters
             interval = "20s"
             labelFilter = "k8gb.absa.oss/dnstype=extdns"
             logLevel = "debug"
@@ -166,14 +168,15 @@ observedIngress = lambda cluster: str, addresses: [str] -> any {
 }
 
 # A CompositionTest from a case:
-#   test             its name
-#   cluster          the name of the K8gbCluster
-#   file             the K8gbCluster's file; without one, parameters is its spec
-#   observed         the observed composed objects
-#   wantParameters   the K8gbCluster's spec with the defaults of the API
-#   wantIngressHost  the host of the Ingress
-#   wantInstalled    status.installation.ready
-#   wantReady        the status of the K8gbCluster's condition Ready
+#   test               its name
+#   cluster            the name of the K8gbCluster
+#   file               the K8gbCluster's file; without one, parameters is its spec
+#   observed           the observed composed objects
+#   wantParameters     the K8gbCluster's spec with the defaults of the API
+#   wantDomainFilters  the zones of external-dns
+#   wantIngressHost    the host of the Ingress
+#   wantInstalled      status.installation.ready
+#   wantReady          the status of the K8gbCluster's condition Ready
 buildTest = lambda c: any -> any {
     _xr = {
         apiVersion = "example.upbound.io/v1alpha1"
@@ -207,7 +210,7 @@ buildTest = lambda c: any -> any {
                         installation = exactly({ready = c.wantInstalled})
                     }
                 }
-                k8gb(c.cluster, c.wantParameters)
+                k8gb(c.cluster, c.wantParameters, c.wantDomainFilters)
                 nginxIngress(c.cluster)
                 initIngress(c.cluster, c.wantIngressHost)
             ]
@@ -243,7 +246,21 @@ _ownCase = {
     cluster = "asia"
     parameters = _parameters
     wantParameters = _parameters
+    wantDomainFilters = ["corp.test", "example.net"]
     wantIngressHost = "init.gslb.corp.test"
+}
+
+_oneZone = _parameters | {
+    dnsZones = [{parentZone = "corp.test", loadBalancedZone = "gslb.corp.test", negTTL = 60}]
+}
+
+# Two of the zones have the same parent.
+_sharedParent = _parameters | {
+    dnsZones = [
+        {parentZone = "example.org", loadBalancedZone = "lb.example.org", negTTL = 60}
+        {parentZone = "corp.test", loadBalancedZone = "gslb.corp.test", negTTL = 45}
+        {parentZone = "example.org", loadBalancedZone = "eu.example.org", negTTL = 15}
+    ]
 }
 
 _cases = [
@@ -252,6 +269,7 @@ _cases = [
         cluster = "eu-cluster"
         file = "examples/k8gb-cluster/eu-cluster.yaml"
         wantParameters = _defaults
+        wantDomainFilters = ["example.com"]
         wantIngressHost = "init.cloud.example.com"
         wantInstalled = False
         wantReady = "False"
@@ -261,7 +279,30 @@ _cases = [
         cluster = "plain"
         parameters = {}
         wantParameters = _defaults
+        wantDomainFilters = ["example.com"]
         wantIngressHost = "init.cloud.example.com"
+        wantInstalled = False
+        wantReady = "False"
+    }
+    # A parent zone other than the chart's default, example.com.
+    {
+        test = "test-k8gb-one-zone"
+        cluster = "corp"
+        parameters = _oneZone
+        wantParameters = _oneZone
+        wantDomainFilters = ["corp.test"]
+        wantIngressHost = "init.gslb.corp.test"
+        wantInstalled = False
+        wantReady = "False"
+    }
+    # The chart compares the numbers, too, so a parent comes once for each zone.
+    {
+        test = "test-k8gb-zones-share-a-parent"
+        cluster = "org"
+        parameters = _sharedParent
+        wantParameters = _sharedParent
+        wantDomainFilters = ["example.org", "corp.test", "example.org"]
+        wantIngressHost = "init.lb.example.org"
         wantInstalled = False
         wantReady = "False"
     }

@@ -93,6 +93,9 @@ k8gbOperator = helmv1beta1.Release {
                 # Enable external-dns (required for k8gb)
                 extdns = {
                     enabled = True
+                    # The chart refuses to install unless these are the parents
+                    # in dnsZones, one for each zone.
+                    domainFilters = [z.parentZone for z in oxr.spec.dnsZones]
                     interval = "20s"
                     labelFilter = "k8gb.absa.oss/dnstype=extdns"
                     logLevel = "debug"
