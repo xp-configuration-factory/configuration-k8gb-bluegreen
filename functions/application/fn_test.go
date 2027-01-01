@@ -361,7 +361,7 @@ func TestStatus(t *testing.T) {
 		"CacheLostHostnameWithoutPodinfo": {
 			observed:    map[string]*fnv1.Resource{"gslb-resource": anyGslb},
 			wantPodinfo: "Waiting for Redis hostname",
-			wantGslb:    "Waiting for application deployment",
+			wantGslb:    "GSLB resource created",
 		},
 		"OnlyCache": {
 			observed:    map[string]*fnv1.Resource{"redis-cache": host},
@@ -371,7 +371,7 @@ func TestStatus(t *testing.T) {
 		"GslbWithoutPodinfo": {
 			observed:    map[string]*fnv1.Resource{"redis-cache": host, "gslb-resource": anyGslb},
 			wantPodinfo: "Creating Podinfo with Redis: cache.example.net",
-			wantGslb:    "Waiting for Podinfo",
+			wantGslb:    "GSLB resource created",
 		},
 		// Without a Gslb the state of podinfo makes no difference.
 		"PodinfoDeployedWithoutGslb": {

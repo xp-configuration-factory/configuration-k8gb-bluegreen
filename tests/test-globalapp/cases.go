@@ -167,7 +167,7 @@ func defaultsCases() []testCase {
 			wantParameters: wantParameters,
 			wantStatus: status{
 				infrastructure: object{"resourceGroup": "Resource group not found", "redis": "Redis cache ready"},
-				application:    object{"podinfo": "Creating Podinfo with Redis: plain.redis.example.net", "gslb": "Waiting for Podinfo"},
+				application:    object{"podinfo": "Creating Podinfo with Redis: plain.redis.example.net", "gslb": "GSLB resource created"},
 				gslb: merge(
 					gslbFound("All 1 GSLB domains are healthy", "eu", "[10.0.0.1]", "[10.0.0.1]"),
 					active,
@@ -285,7 +285,7 @@ func applicationCases() []testCase {
 			want: append(shopAzure("*"), gslb(shop, "us")),
 			wantStatus: status{
 				infrastructure: object{"resourceGroup": "Resource group ready", "redis": "Redis cache not found"},
-				application:    waitingForCache,
+				application:    object{"podinfo": "Waiting for Redis hostname", "gslb": "GSLB resource created"},
 				gslb: merge(
 					gslbFound("No GSLB serviceHealth data available", "us", "[]", "[]"),
 					passive,
