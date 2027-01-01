@@ -2,5 +2,6 @@
 _output
 .up
 
-# Binary that `go build` writes into the function
+# Binaries that `go build` writes into the functions
+functions/application/application
 functions/infrastructure/infrastructure
