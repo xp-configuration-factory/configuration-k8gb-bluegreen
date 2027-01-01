@@ -1,0 +1,10 @@
+# The managed resource types that a GlobalApp composes.
+apiVersion: apiextensions.crossplane.io/v1alpha1
+kind: ManagedResourceActivationPolicy
+metadata:
+  name: configuration-k8gb-bluegreen
+spec:
+  activate:
+  - rediscaches.cache.azure.m.upbound.io
+  - releases.helm.m.crossplane.io
+  - resourcegroups.azure.m.upbound.io
