@@ -19,8 +19,10 @@ _metadata = lambda name: str -> any {
 # Determine which management policy to use
 _autoApply = oxr.spec?.autoApplyRecommendedPolicy or False
 _manualPolicy = oxr.spec?.managementPolicies or ["*"]
-_recommendedFromStatus = oxr.status?.gslb?.recommendedPolicy or "*"
-_finalPolicy = [_recommendedFromStatus] if _autoApply else _manualPolicy
+_recommendedFromStatus = oxr.status?.gslb?.recommendedPolicy
+# The first reconcile has no recommendation yet. It must not take control of
+# Azure resources that another cluster manages, so managementPolicies decide.
+_finalPolicy = [_recommendedFromStatus] if _autoApply and _recommendedFromStatus else _manualPolicy
 
 # Azure Resource Group
 resourceGroup = azuremv1beta1.ResourceGroup {

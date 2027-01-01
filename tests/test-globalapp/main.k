@@ -106,6 +106,19 @@ _exampleCases = [
             gslb = _gslbNotFound("*") | _manual("*")
         }
     }
+    # The passive example observes from its first reconcile on: the Azure
+    # resources belong to the active cluster.
+    _exampleCase | {
+        test = "test-globalapp-auto-passive"
+        file = "examples/globalapp/green-passive.yaml"
+        want = [objects.resourceGroup(_example, "West Europe", ["Observe"]), objects.redisCache(_example, "West Europe", ["Observe"])]
+        wantParameters: {managementPolicies = ["Observe"], autoApplyRecommendedPolicy = True}
+        wantStatus = {
+            infrastructure = _azureNotFound
+            application = _waitingForCache
+            gslb = _gslbNotFound("Observe") | _automatic("Observe")
+        }
+    }
 ]
 
 # The defaults: a GlobalApp that sets nothing, and one whose texts are empty.
@@ -450,6 +463,19 @@ _policyCases = [
             infrastructure = _azureReady
             application = {podinfo = "Creating Podinfo with Redis: shop.redis.example.net", gslb = "Waiting for Podinfo"}
             gslb = _gslbNotFound("Create") | _manual("Create")
+        }
+    }
+    # Without an earlier recommendation all of managementPolicies apply.
+    {
+        test = "test-globalapp-auto-several-policies"
+        app = _shop
+        parameters = _shopParameters | {managementPolicies = ["Create", "Observe", "Update"], autoApplyRecommendedPolicy = True}
+        want = _shopAzure(["Create", "Observe", "Update"])
+        wantReady = "False"
+        wantStatus = {
+            infrastructure = _azureNotFound
+            application = _waitingForCache
+            gslb = _gslbNotFound("Create") | _automatic("Create")
         }
     }
     # Applied is what the earlier status recommends, not managementPolicies and
