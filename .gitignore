@@ -4,4 +4,5 @@ _output
 
 # Binaries that `go build` writes into the functions
 functions/application/application
+functions/gslb-monitoring/gslb-monitoring
 functions/infrastructure/infrastructure
