@@ -30,6 +30,9 @@ if _redisReady:
         metadata = _metadata("podinfo")
         spec = {
             forProvider = {
+                # provider-helm creates this namespace before it installs the
+                # chart, and fails if the field is empty.
+                namespace = oxr.metadata.namespace
                 chart = {
                     name = "podinfo"
                     repository = "https://stefanprodan.github.io/podinfo"

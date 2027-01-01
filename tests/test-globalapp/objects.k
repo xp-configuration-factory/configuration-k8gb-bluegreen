@@ -65,7 +65,8 @@ redisCache = lambda app: any, azureRegion: str, policies: [str] -> any {
     }
 }
 
-# podinfo is a Release without forProvider.namespace.
+# podinfo is installed into the GlobalApp's own namespace. provider-helm creates
+# that namespace first, and without forProvider.namespace it fails to.
 podinfo = lambda app: any, appHost: str, cacheHost: str, geoTagText: str -> any {
     _composed(app, "podinfo", "podinfo-" + app.name, "", {}) | {
         apiVersion = "helm.m.crossplane.io/v1beta1"
@@ -79,6 +80,7 @@ podinfo = lambda app: any, appHost: str, cacheHost: str, geoTagText: str -> any 
                     version = "6.5.4"
                 }
                 maxHistory = 20
+                namespace = app.namespace
                 values = {
                     ingress = {
                         enabled = True
