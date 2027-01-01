@@ -1,3 +1,6 @@
 .venv
 _output
 .up
+
+# Binary that `go build` writes into the function
+functions/infrastructure/infrastructure
