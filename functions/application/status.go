@@ -4,6 +4,15 @@ package main
 func statusOf(in *input) map[string]any {
 	var podinfoText, gslbText string
 	switch {
+	case in.cacheHost == nil && in.podinfo.exists:
+		podinfoText = "Podinfo deploying, waiting for Redis hostname"
+		if in.podinfo.deployed {
+			podinfoText = "Podinfo deployed, waiting for Redis hostname"
+		}
+		gslbText = "Waiting for Redis hostname"
+		if in.gslb.exists {
+			gslbText = "GSLB resource created"
+		}
 	case in.cacheHost == nil:
 		podinfoText = "Waiting for Redis hostname"
 		gslbText = "Waiting for application deployment"

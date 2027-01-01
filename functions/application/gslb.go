@@ -14,11 +14,11 @@ import (
 const keyGslb resource.Name = "gslb-resource"
 
 // gslb has k8gb send the traffic to podinfo in one of the clusters. It is
-// composed only as long as the cache has a host name, like podinfo.
+// created, like podinfo, when the cache has a host name, and stays from then on.
 type gslb struct{ noValidate }
 
 func (gslb) Build(in *input) (built, error) {
-	if in.cacheHost == nil {
+	if in.cacheHost == nil && !in.gslb.exists {
 		return built{}, nil
 	}
 	// k8gb is no dependency of the package, so there is no model of a Gslb.

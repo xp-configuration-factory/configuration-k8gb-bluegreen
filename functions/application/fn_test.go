@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -57,6 +58,15 @@ func cache(t *testing.T, hostname string) *fnv1.Resource {
 func release(t *testing.T, state string) *fnv1.Resource {
 	t.Helper()
 	return observed(t, map[string]any{"atProvider": map[string]any{"state": state}})
+}
+
+// releaseWith is a deployed release whose spec has these values.
+func releaseWith(t *testing.T, values map[string]any) *fnv1.Resource {
+	t.Helper()
+	return mustResource(t, map[string]any{
+		"spec":   map[string]any{"forProvider": map[string]any{"values": values}},
+		"status": map[string]any{"atProvider": map[string]any{"state": "deployed"}},
+	})
 }
 
 func gslbWith(t *testing.T, serviceHealth map[string]any) *fnv1.Resource {
@@ -186,33 +196,92 @@ func TestResources(t *testing.T) {
 	}
 }
 
-// Without a host name of the cache nothing is composed, and what is there
-// already goes.
-func TestNothingWithoutCacheHost(t *testing.T) {
-	cases := map[string]*fnv1.Resource{
+// The ways in which the cache has no host name. Nil is a cache that isn't there.
+func cachesWithoutHost(t *testing.T) map[string]*fnv1.Resource {
+	t.Helper()
+	return map[string]*fnv1.Resource{
 		"NoCache":       nil,
 		"NoStatus":      observed(t, nil),
 		"NoHostname":    observed(t, map[string]any{"atProvider": map[string]any{}}),
 		"EmptyHostname": cache(t, ""),
 	}
-	for name, redisCache := range cases {
-		t.Run(name, func(t *testing.T) {
-			resources := map[string]*fnv1.Resource{
-				"podinfo":       release(t, "deployed"),
-				"gslb-resource": gslbWith(t, map[string]any{"shop.example.net": "Healthy"}),
-			}
-			if redisCache != nil {
-				resources["redis-cache"] = redisCache
-			}
-			rsp := run(t, &fnv1.RunFunctionRequest{Observed: &fnv1.State{
-				Composite: xr(t, nil, nil),
-				Resources: resources,
-			}})
-			wantNoResults(t, rsp)
-			if got := composedResources(rsp); len(got) != 0 {
-				t.Errorf("composed resources: want none, got %v", got)
-			}
-		})
+}
+
+// Without a host name of the cache podinfo and the Gslb stay, each for itself,
+// when they are there, and wait when they aren't. podinfo keeps the address of
+// the cache that it has, and every other value is the GlobalApp's.
+func TestWithoutCacheHost(t *testing.T) {
+	const host = "globalapp.cloud.example.com"
+	all := wantResources(host, "eu", "unknown") // podinfo has the address tcp://cache.example.net:6380
+	podinfo := releaseWith(t, map[string]any{
+		"cache": "tcp://cache.example.net:6380",
+		"ui":    map[string]any{"message": "an earlier message"},
+		"other": "value",
+	})
+	gslb := gslbWith(t, map[string]any{host: "Healthy"})
+
+	withoutAddress := wantResources(host, "eu", "unknown")["podinfo"].(map[string]any)
+	delete(withoutAddress["spec"].(map[string]any)["forProvider"].(map[string]any)["values"].(map[string]any), "cache")
+
+	cases := map[string]struct {
+		observed map[string]*fnv1.Resource
+		want     map[string]any
+	}{
+		"NothingThere": {want: map[string]any{}},
+		"BothThere": {
+			observed: map[string]*fnv1.Resource{"podinfo": podinfo, "gslb-resource": gslb},
+			want:     all,
+		},
+		"OnlyPodinfoThere": {
+			observed: map[string]*fnv1.Resource{"podinfo": podinfo},
+			want:     map[string]any{"podinfo": all["podinfo"]},
+		},
+		"OnlyGslbThere": {
+			observed: map[string]*fnv1.Resource{"gslb-resource": gslb},
+			want:     map[string]any{"gslb-resource": all["gslb-resource"]},
+		},
+		// An address that podinfo doesn't have isn't made up.
+		"PodinfoWithoutAddress": {
+			observed: map[string]*fnv1.Resource{"podinfo": release(t, "deployed")},
+			want:     map[string]any{"podinfo": withoutAddress},
+		},
+	}
+	for name, tc := range cases {
+		for cacheName, redisCache := range cachesWithoutHost(t) {
+			t.Run(name+"/"+cacheName, func(t *testing.T) {
+				resources := maps.Clone(tc.observed)
+				if redisCache != nil {
+					if resources == nil {
+						resources = map[string]*fnv1.Resource{}
+					}
+					resources["redis-cache"] = redisCache
+				}
+				rsp := run(t, &fnv1.RunFunctionRequest{Observed: &fnv1.State{
+					Composite: xr(t, nil, nil),
+					Resources: resources,
+				}})
+				wantNoResults(t, rsp)
+				if diff := cmp.Diff(tc.want, composedResources(rsp)); diff != "" {
+					t.Errorf("composed resources (-want +got):\n%s", diff)
+				}
+			})
+		}
+	}
+}
+
+// The host name of the cache wins over the address that podinfo has.
+func TestNewCacheHost(t *testing.T) {
+	rsp := run(t, &fnv1.RunFunctionRequest{Observed: &fnv1.State{
+		Composite: xr(t, nil, nil),
+		Resources: map[string]*fnv1.Resource{
+			"redis-cache": cache(t, "cache.example.net"),
+			"podinfo":     releaseWith(t, map[string]any{"cache": "tcp://earlier.example.net:6380"}),
+		},
+	}})
+	wantNoResults(t, rsp)
+	want := wantResources("globalapp.cloud.example.com", "eu", "unknown")
+	if diff := cmp.Diff(want, composedResources(rsp)); diff != "" {
+		t.Errorf("composed resources (-want +got):\n%s", diff)
 	}
 }
 
@@ -276,6 +345,21 @@ func TestStatus(t *testing.T) {
 		},
 		"CacheLostHostname": {
 			observed:    map[string]*fnv1.Resource{"redis-cache": cache(t, ""), "podinfo": release(t, "deployed"), "gslb-resource": anyGslb},
+			wantPodinfo: "Podinfo deployed, waiting for Redis hostname",
+			wantGslb:    "GSLB resource created",
+		},
+		"CacheLostHostnamePodinfoPending": {
+			observed:    map[string]*fnv1.Resource{"redis-cache": cache(t, ""), "podinfo": release(t, "pending-upgrade"), "gslb-resource": anyGslb},
+			wantPodinfo: "Podinfo deploying, waiting for Redis hostname",
+			wantGslb:    "GSLB resource created",
+		},
+		"CacheLostHostnameWithoutGslb": {
+			observed:    map[string]*fnv1.Resource{"podinfo": release(t, "deployed")},
+			wantPodinfo: "Podinfo deployed, waiting for Redis hostname",
+			wantGslb:    "Waiting for Redis hostname",
+		},
+		"CacheLostHostnameWithoutPodinfo": {
+			observed:    map[string]*fnv1.Resource{"gslb-resource": anyGslb},
 			wantPodinfo: "Waiting for Redis hostname",
 			wantGslb:    "Waiting for application deployment",
 		},

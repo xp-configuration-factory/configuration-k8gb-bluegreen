@@ -157,7 +157,8 @@ func items[T ~string](values []string) *[]T {
 
 // observed is an observed object. It has a status, unless that is nil, and
 // nothing of what the functions set, so whatever a test finds in the composed
-// object comes from the functions.
+// object comes from the functions. Only observedPodinfoWithCache has a part of
+// its spec, which the functions read.
 func observed(a app, t objectType, status object) object {
 	o := object{
 		"apiVersion": t.apiVersion,
@@ -203,6 +204,14 @@ func observedCache(a app, ready, cacheHost string) object {
 
 func observedPodinfo(a app, ready, helmState string) object {
 	return observed(a, podinfoType, merge(conditions(ready), object{"atProvider": object{"state": helmState}}))
+}
+
+// observedPodinfoWithCache is a deployed podinfo whose values have the address of
+// this cache.
+func observedPodinfoWithCache(a app, cacheHost string) object {
+	return merge(observedPodinfo(a, "True", "deployed"), object{
+		"spec": object{"forProvider": object{"values": object{"cache": "tcp://" + cacheHost + ":6380"}}},
+	})
 }
 
 func observedGslb(a app, status object) object {

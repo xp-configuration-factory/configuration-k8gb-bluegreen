@@ -16,7 +16,11 @@ var (
 	}
 )
 
-const shopCacheHost = "shop.redis.example.net"
+const (
+	shopCacheHost = "shop.redis.example.net"
+	// earlierCacheHost is in the values of a podinfo whose cache has no host name.
+	earlierCacheHost = "earlier.redis.example.net"
+)
 
 // shopAzure and shopAll are the composed objects of the GlobalApp shop before and
 // after the cache has a host name.
@@ -186,7 +190,8 @@ func defaultsCases() []testCase {
 }
 
 // applicationCases are the application, step by step: podinfo and the Gslb are
-// composed as soon as the cache has a host name, and only as long as it has one.
+// composed as soon as the cache has a host name, and stay when it has none any
+// more.
 func applicationCases() []testCase {
 	return []testCase{
 		{
@@ -245,20 +250,41 @@ func applicationCases() []testCase {
 			},
 			wantReady: "False",
 		},
-		// The cache has lost its host name: podinfo and the Gslb go.
+		cacheWithoutHost("cache-deleted", nil, "Redis cache not found", "False"),
+		cacheWithoutHost("cache-recreated", observed(shop, redisCacheType, nil), "Redis cache provisioning", "False"),
+		cacheWithoutHost("cache-lost-hostname", observedCache(shop, "True", ""), "Redis cache ready", "True"),
+		cacheWithoutHost("cache-with-empty-hostname",
+			observed(shop, redisCacheType, merge(conditions("True"), object{"atProvider": object{"hostname": ""}})),
+			"Redis cache ready", "True",
+		),
+		// Each of the two stays for itself. The one that isn't there waits.
 		{
-			name:       "test-globalapp-cache-lost-hostname",
+			name:       "test-globalapp-cache-deleted-without-gslb",
 			app:        shop,
 			parameters: shopParameters,
 			observed: []object{
 				observedResourceGroup(shop, "True"),
-				observedCache(shop, "True", ""),
-				observedPodinfo(shop, "True", "deployed"),
+				observedPodinfoWithCache(shop, earlierCacheHost),
+			},
+			want: append(shopAzure("*"), podinfo(shop, "shop.example.net", earlierCacheHost, "unknown")),
+			wantStatus: status{
+				infrastructure: object{"resourceGroup": "Resource group ready", "redis": "Redis cache not found"},
+				application:    object{"podinfo": "Podinfo deployed, waiting for Redis hostname", "gslb": "Waiting for Redis hostname"},
+				gslb:           merge(gslbNotFound("*"), manual("*")),
+			},
+			wantReady: "False",
+		},
+		{
+			name:       "test-globalapp-cache-deleted-without-podinfo",
+			app:        shop,
+			parameters: shopParameters,
+			observed: []object{
+				observedResourceGroup(shop, "True"),
 				observedGslb(shop, object{"geoTag": "us"}),
 			},
-			want: shopAzure("*"),
+			want: append(shopAzure("*"), gslb(shop, "us")),
 			wantStatus: status{
-				infrastructure: azureReady,
+				infrastructure: object{"resourceGroup": "Resource group ready", "redis": "Redis cache not found"},
 				application:    waitingForCache,
 				gslb: merge(
 					gslbFound("No GSLB serviceHealth data available", "us", "[]", "[]"),
@@ -266,8 +292,41 @@ func applicationCases() []testCase {
 					manual("*"),
 				),
 			},
-			wantReady: "True",
+			wantReady: "False",
 		},
+	}
+}
+
+// cacheWithoutHost: the cache has no host name any more, or isn't there, if
+// cache is nil. podinfo and the Gslb stay, podinfo with the address it has.
+func cacheWithoutHost(name string, cache object, wantRedis, wantReady string) testCase {
+	observed := []object{
+		observedResourceGroup(shop, "True"),
+		observedPodinfoWithCache(shop, earlierCacheHost),
+		observedGslb(shop, object{"geoTag": "us", "serviceHealth": object{"shop.example.net": "Healthy"}}),
+	}
+	if cache != nil {
+		observed = append(observed, cache)
+	}
+	return testCase{
+		name:       "test-globalapp-" + name,
+		app:        shop,
+		parameters: shopParameters,
+		observed:   observed,
+		want: append(shopAzure("*"),
+			podinfo(shop, "shop.example.net", earlierCacheHost, "unknown"),
+			gslb(shop, "us"),
+		),
+		wantStatus: status{
+			infrastructure: object{"resourceGroup": "Resource group ready", "redis": wantRedis},
+			application:    object{"podinfo": "Podinfo deployed, waiting for Redis hostname", "gslb": "GSLB resource created"},
+			gslb: merge(
+				gslbFound("All 1 GSLB domains are healthy", "us", "[]", "[]"),
+				passive,
+				manual("*"),
+			),
+		},
+		wantReady: wantReady,
 	}
 }
 

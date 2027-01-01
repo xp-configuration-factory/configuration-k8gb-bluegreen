@@ -19,14 +19,30 @@ const (
 	ingressLabelValue = "failover-ingress"
 )
 
-// podinfo is the demo application, installed by Helm. It is composed only as
-// long as the cache has a host name. While it waits, status.application says so,
-// without a message that would become an event of the XR.
+// podinfo is the demo application, installed by Helm. It is created when the
+// cache has a host name, and stays from then on. While it waits,
+// status.application says so, without a message that would become an event of
+// the XR.
 type podinfo struct{ noValidate }
 
 func (podinfo) Build(in *input) (built, error) {
-	if in.cacheHost == nil {
+	if in.cacheHost == nil && !in.podinfo.exists {
 		return built{}, nil
+	}
+	values := helmv1beta1.ReleaseSpecForProviderValues{
+		"ingress": map[string]any{
+			"enabled":          true,
+			"className":        "nginx",
+			"additionalLabels": map[string]any{ingressLabel: ingressLabelValue},
+			"hosts": []any{map[string]any{
+				"host":  in.hostname,
+				"paths": []any{map[string]any{"path": "/", "pathType": "Prefix"}},
+			}},
+		},
+		"ui": map[string]any{"message": "Region: " + in.geoTag},
+	}
+	if address := cacheAddress(in); address != nil {
+		values["cache"] = *address
 	}
 	resources, err := toComposedResources(map[resource.Name]any{
 		keyPodinfo: &helmv1beta1.Release{
@@ -45,24 +61,22 @@ func (podinfo) Build(in *input) (built, error) {
 						Version:    ptr.To("6.5.4"),
 					},
 					MaxHistory: ptr.To(20),
-					Values: &helmv1beta1.ReleaseSpecForProviderValues{
-						"ingress": map[string]any{
-							"enabled":          true,
-							"className":        "nginx",
-							"additionalLabels": map[string]any{ingressLabel: ingressLabelValue},
-							"hosts": []any{map[string]any{
-								"host":  in.hostname,
-								"paths": []any{map[string]any{"path": "/", "pathType": "Prefix"}},
-							}},
-						},
-						"cache": "tcp://" + *in.cacheHost + ":6380",
-						"ui":    map[string]any{"message": "Region: " + in.geoTag},
-					},
+					Values:     &values,
 				},
 			},
 		},
 	})
 	return built{resources: resources}, err
+}
+
+// cacheAddress is where podinfo finds the cache. While the cache has no host
+// name it is the address podinfo has already, so that Helm upgrades nothing, and
+// nil if it has none.
+func cacheAddress(in *input) *string {
+	if in.cacheHost == nil {
+		return in.podinfo.cacheAddress
+	}
+	return ptr.To("tcp://" + *in.cacheHost + ":6380")
 }
 
 // podinfoName is the name of the Release object and of the Helm release.

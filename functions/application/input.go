@@ -28,8 +28,9 @@ type input struct {
 	// in an earlier reconcile.
 	geoTag string
 
-	// cacheHost is nil as long as the cache has no host name. Nothing is
-	// composed then.
+	// cacheHost is nil as long as the cache has no host name. Nothing is created
+	// then, and what exists already stays. A cache that had one loses it when its
+	// object is deleted, until the provider has observed the new object.
 	cacheHost *string
 
 	podinfo observedPodinfo
@@ -39,6 +40,9 @@ type input struct {
 type observedPodinfo struct {
 	exists   bool
 	deployed bool // Helm has deployed the release
+	// cacheAddress is the address of the cache in the release's values, nil if they
+	// have none.
+	cacheAddress *string
 }
 
 type observedGslb struct {
@@ -102,7 +106,12 @@ func podinfoOf(observed map[resource.Name]resource.ObservedComposed) observedPod
 		return observedPodinfo{}
 	}
 	state, err := o.Resource.GetString("status.atProvider.state")
-	return observedPodinfo{exists: true, deployed: err == nil && state == "deployed"}
+	podinfo := observedPodinfo{exists: true, deployed: err == nil && state == "deployed"}
+	// The error says that the values have no address.
+	if address, err := o.Resource.GetString("spec.forProvider.values.cache"); err == nil {
+		podinfo.cacheAddress = &address
+	}
+	return podinfo
 }
 
 func gslbOf(observed map[resource.Name]resource.ObservedComposed) observedGslb {
